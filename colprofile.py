@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.2.0"
+__version__ = "0.1.1"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -127,14 +127,25 @@ def main(argv=None):
     p.add_argument("--json", action="store_true", help="emit JSON instead of a table")
     p.add_argument("--version", action="version", version=__version__)
     a = p.parse_args(argv)
-    handle = open(a.file, newline="", encoding="utf-8-sig") if a.file else sys.stdin
-    with handle:
-        summaries, total, ragged = profile(handle, "\t" if a.delimiter == "\\t" else a.delimiter,
-                                           not a.no_header, a.null)
+    label = a.file or "<stdin>"
+    try:
+        handle = open(a.file, newline="", encoding="utf-8-sig") if a.file else sys.stdin
+        with handle:
+            summaries, total, ragged = profile(handle, "\t" if a.delimiter == "\\t" else a.delimiter,
+                                               not a.no_header, a.null)
+    except OSError as e:
+        print("colprofile: cannot read %s: %s" % (label, e.strerror or e), file=sys.stderr)
+        return 2
+    except UnicodeDecodeError as e:
+        print("colprofile: %s is not valid UTF-8 (bad byte at offset %d)" % (label, e.start), file=sys.stderr)
+        return 2
+    except csv.Error as e:
+        print("colprofile: %s is not readable as CSV: %s" % (label, e), file=sys.stderr)
+        return 2
     if a.json:
         print(json.dumps({"rows": total, "ragged_rows": ragged, "columns": summaries}, indent=2))
     else:
-        print(render(summaries, total, ragged, a.file or "<stdin>"))
+        print(render(summaries, total, ragged, label))
     return 0
 
 

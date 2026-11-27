@@ -75,6 +75,10 @@ For text, date and boolean columns the minimum and maximum are plain string comp
 
 Real exports often contain rows with too few or too many cells. Colprofile pads short rows with empty cells, which count as nulls, and ignores extra cells. If any row had a different length from the header, a warning line is added to the table and the JSON output reports the count in `ragged_rows`. Completely blank lines are skipped.
 
+## Errors
+
+If the file does not exist, cannot be opened or is not valid UTF-8, colprofile prints a one-line message to standard error and exits with status 2 instead of showing a Python traceback.
+
 ## Limitations
 
 - The whole file is read once, but the set of distinct values for each column is held in memory. A column with hundreds of millions of unique strings will be expensive.

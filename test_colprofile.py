@@ -1,4 +1,8 @@
+import contextlib
 import io
+import json
+import os
+import tempfile
 import unittest
 import colprofile as cp
 
@@ -42,6 +46,38 @@ class Tests(unittest.TestCase):
     def test_custom_null_and_delimiter(self):
         s, _, _ = self.run_profile("a;b\n1;?\n2;?\n", delimiter=";", extra_nulls=["?"])
         self.assertEqual(s[1]["nulls"], 2)
+
+    def run_main(self, *args):
+        err = io.StringIO()
+        out = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            code = cp.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_missing_file_gives_short_error(self):
+        code, out, err = self.run_main("/nonexistent/nope.csv")
+        self.assertEqual(code, 2)
+        self.assertIn("cannot read /nonexistent/nope.csv", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_invalid_utf8_gives_short_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "bad.csv")
+            with open(path, "wb") as f:
+                f.write(b"a,b\n1,\xff\n")
+            code, out, err = self.run_main(path)
+        self.assertEqual(code, 2)
+        self.assertIn("not valid UTF-8", err)
+
+    def test_json_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "x.csv")
+            with open(path, "w") as f:
+                f.write(SAMPLE)
+            code, out, err = self.run_main(path, "--json")
+        data = json.loads(out)
+        self.assertEqual(data["rows"], 4)
+        self.assertEqual(data["columns"][0]["mean"], 2.5)
 
     def test_render(self):
         s, t, r = self.run_profile(SAMPLE)
