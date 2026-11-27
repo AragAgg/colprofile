@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""colprofile: print a per-column profile (type, nulls, unique, min, max, mean) of a CSV file."""
+import argparse
+import csv
+import json
+import re
+import sys
+from collections import Counter
+from datetime import date, datetime
+
+__version__ = "0.2.0"
+DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
+INT_RE = re.compile(r"[+-]?\d+$")
+FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
+
+
+def classify(value):
+    """Return int, float, bool, date, datetime or str for a non-null cell."""
+    v = value.strip()
+    if INT_RE.match(v):
+        return "int"
+    if FLOAT_RE.match(v):
+        return "float"
+    if v.lower() in ("true", "false", "yes", "no"):
+        return "bool"
+    try:
+        if re.match(r"\d{4}-\d{2}-\d{2}$", v):
+            date.fromisoformat(v)
+            return "date"
+        if re.match(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}", v):
+            datetime.fromisoformat(v)
+            return "datetime"
+    except ValueError:
+        pass
+    return "str"
+
+
+class Column:
+    def __init__(self, name):
+        self.name = name
+        self.rows = 0
+        self.nulls = 0
+        self.types = Counter()
+        self.unique = set()
+        self.nums = []
+        self.text_min = self.text_max = None
+
+    def add(self, cell, null_values):
+        self.rows += 1
+        if cell.strip().lower() in null_values:
+            self.nulls += 1
+            return
+        kind = classify(cell)
+        self.types[kind] += 1
+        self.unique.add(cell)
+        if kind in ("int", "float"):
+            self.nums.append(float(cell))
+        v = cell.strip()
+        self.text_min = v if self.text_min is None or v < self.text_min else self.text_min
+        self.text_max = v if self.text_max is None or v > self.text_max else self.text_max
+
+    def type_name(self):
+        kinds = set(self.types)
+        if not kinds:
+            return "empty"
+        if len(kinds) == 1:
+            return kinds.pop()
+        if kinds == {"int", "float"}:
+            return "float"
+        return "mixed"
+
+    def summary(self):
+        t = self.type_name()
+        numeric = t in ("int", "float")
+        fmt = (lambda x: int(x) if t == "int" else round(x, 6)) if numeric else None
+        return {
+            "column": self.name, "type": t, "rows": self.rows, "nulls": self.nulls,
+            "unique": len(self.unique),
+            "min": fmt(min(self.nums)) if numeric else self.text_min,
+            "max": fmt(max(self.nums)) if numeric else self.text_max,
+            "mean": round(sum(self.nums) / len(self.nums), 6) if numeric else None,
+        }
+
+
+def profile(handle, delimiter=",", header=True, extra_nulls=()):
+    nulls = DEFAULT_NULLS | {n.lower() for n in extra_nulls}
+    reader = csv.reader(handle, delimiter=delimiter)
+    first = next(reader, None)
+    if first is None:
+        return [], 0, 0
+    names = first if header else ["col%d" % (i + 1) for i in range(len(first))]
+    cols = [Column(n) for n in names]
+    ragged = total = 0
+    rows = reader if header else [first] + list(reader)
+    for row in rows:
+        if not row:
+            continue
+        total += 1
+        if len(row) != len(cols):
+            ragged += 1
+        for i, col in enumerate(cols):
+            col.add(row[i] if i < len(row) else "", nulls)
+    return [c.summary() for c in cols], total, ragged
+
+
+def render(summaries, total, ragged, label):
+    head = ["column", "type", "nulls", "unique", "min", "max", "mean"]
+    table = [head]
+    for s in summaries:
+        pct = "%d (%.0f%%)" % (s["nulls"], 100.0 * s["nulls"] / s["rows"]) if s["rows"] else "0"
+        table.append([s["column"], s["type"], pct, str(s["unique"])] +
+                     ["-" if s[k] is None else str(s[k]) for k in ("min", "max", "mean")])
+    widths = [max(len(r[i]) for r in table) for i in range(len(head))]
+    lines = ["%s: %d rows, %d columns" % (label, total, len(summaries))]
+    lines += ["  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() for r in table]
+    if ragged:
+        lines.append("warning: %d row(s) had a different cell count than the header" % ragged)
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="colprofile", description=__doc__)
+    p.add_argument("file", nargs="?", help="CSV file (default: stdin)")
+    p.add_argument("-d", "--delimiter", default=",", help="field delimiter (default ,)")
+    p.add_argument("--no-header", action="store_true", help="first row is data; name columns col1, col2...")
+    p.add_argument("--null", action="append", default=[], help="extra string to count as null (repeatable)")
+    p.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    p.add_argument("--version", action="version", version=__version__)
+    a = p.parse_args(argv)
+    handle = open(a.file, newline="", encoding="utf-8-sig") if a.file else sys.stdin
+    with handle:
+        summaries, total, ragged = profile(handle, "\t" if a.delimiter == "\\t" else a.delimiter,
+                                           not a.no_header, a.null)
+    if a.json:
+        print(json.dumps({"rows": total, "ragged_rows": ragged, "columns": summaries}, indent=2))
+    else:
+        print(render(summaries, total, ragged, a.file or "<stdin>"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
