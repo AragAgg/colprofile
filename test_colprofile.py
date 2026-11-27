@@ -79,6 +79,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(data["rows"], 4)
         self.assertEqual(data["columns"][0]["mean"], 2.5)
 
+    def test_padding_does_not_create_new_distinct_values(self):
+        s, _, _ = self.run_profile("a,b\n1,x\n2, x\n3,x  \n4,   \n")
+        self.assertEqual(s[1]["unique"], 1)
+        self.assertEqual(s[1]["nulls"], 1)
+
     def test_render(self):
         s, t, r = self.run_profile(SAMPLE)
         out = cp.render(s, t, r, "x.csv")

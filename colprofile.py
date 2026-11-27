@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -52,7 +52,7 @@ class Column:
             return
         kind = classify(cell)
         self.types[kind] += 1
-        self.unique.add(cell)
+        self.unique.add(cell.strip())
         if kind in ("int", "float"):
             self.nums.append(float(cell))
         v = cell.strip()
