@@ -84,6 +84,16 @@ class Tests(unittest.TestCase):
         self.assertEqual(s[1]["unique"], 1)
         self.assertEqual(s[1]["nulls"], 1)
 
+    def test_header_only_file_reports_empty_columns(self):
+        s, total, ragged = self.run_profile("a,b\n")
+        out = cp.render(s, total, ragged, "x.csv")
+        self.assertIn("x.csv: 0 rows, 2 columns", out)
+        self.assertEqual([c["type"] for c in s], ["empty", "empty"])
+
+    def test_empty_input_prints_one_line(self):
+        s, total, ragged = self.run_profile("")
+        self.assertEqual(cp.render(s, total, ragged, "x.csv"), "x.csv: 0 rows, 0 columns")
+
     def test_render(self):
         s, t, r = self.run_profile(SAMPLE)
         out = cp.render(s, t, r, "x.csv")

@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -104,6 +104,9 @@ def profile(handle, delimiter=",", header=True, extra_nulls=()):
 
 
 def render(summaries, total, ragged, label):
+    summary_line = "%s: %d rows, %d columns" % (label, total, len(summaries))
+    if not summaries:
+        return summary_line
     head = ["column", "type", "nulls", "unique", "min", "max", "mean"]
     table = [head]
     for s in summaries:
@@ -111,7 +114,7 @@ def render(summaries, total, ragged, label):
         table.append([s["column"], s["type"], pct, str(s["unique"])] +
                      ["-" if s[k] is None else str(s[k]) for k in ("min", "max", "mean")])
     widths = [max(len(r[i]) for r in table) for i in range(len(head))]
-    lines = ["%s: %d rows, %d columns" % (label, total, len(summaries))]
+    lines = [summary_line]
     lines += ["  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() for r in table]
     if ragged:
         lines.append("warning: %d row(s) had a different cell count than the header" % ragged)

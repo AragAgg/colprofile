@@ -79,6 +79,10 @@ Real exports often contain rows with too few or too many cells. Colprofile pads 
 
 If the file does not exist, cannot be opened or is not valid UTF-8, colprofile prints a one-line message to standard error and exits with status 2 instead of showing a Python traceback.
 
+## Empty files
+
+A file that holds only a header row is reported as zero rows with every column typed `empty`. A completely empty file prints a single line saying it has no rows and no columns, with no table.
+
 ## Limitations
 
 - The whole file is read once, but the set of distinct values for each column is held in memory. A column with hundreds of millions of unique strings will be expensive.
