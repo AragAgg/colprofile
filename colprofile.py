@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -82,25 +82,28 @@ class Column:
         }
 
 
-def profile(handle, delimiter=",", header=True, extra_nulls=()):
+def profile(handle, delimiter=",", header=True, extra_nulls=(), only=()):
     nulls = DEFAULT_NULLS | {n.lower() for n in extra_nulls}
     reader = csv.reader(handle, delimiter=delimiter)
     first = next(reader, None)
     if first is None:
         return [], 0, 0
     names = first if header else ["col%d" % (i + 1) for i in range(len(first))]
-    cols = [Column(n) for n in names]
+    missing = [n for n in only if n not in names]
+    if missing:
+        raise ValueError("no such column: " + ", ".join(missing))
+    cols = [(i, Column(names[i])) for i in range(len(names)) if not only or names[i] in only]
     ragged = total = 0
     rows = reader if header else [first] + list(reader)
     for row in rows:
         if not row:
             continue
         total += 1
-        if len(row) != len(cols):
+        if len(row) != len(names):
             ragged += 1
-        for i, col in enumerate(cols):
+        for i, col in cols:
             col.add(row[i] if i < len(row) else "", nulls)
-    return [c.summary() for c in cols], total, ragged
+    return [c.summary() for _, c in cols], total, ragged
 
 
 def render(summaries, total, ragged, label):
@@ -126,6 +129,8 @@ def main(argv=None):
     p.add_argument("file", nargs="?", help="CSV file (default: stdin)")
     p.add_argument("-d", "--delimiter", default=",", help="field delimiter (default ,)")
     p.add_argument("--no-header", action="store_true", help="first row is data; name columns col1, col2...")
+    p.add_argument("-c", "--column", action="append", default=[], metavar="NAME",
+                   help="profile only this column (repeatable)")
     p.add_argument("--null", action="append", default=[], help="extra string to count as null (repeatable)")
     p.add_argument("--json", action="store_true", help="emit JSON instead of a table")
     p.add_argument("--version", action="version", version=__version__)
@@ -135,12 +140,15 @@ def main(argv=None):
         handle = open(a.file, newline="", encoding="utf-8-sig") if a.file else sys.stdin
         with handle:
             summaries, total, ragged = profile(handle, "\t" if a.delimiter == "\\t" else a.delimiter,
-                                               not a.no_header, a.null)
+                                               not a.no_header, a.null, a.column)
     except OSError as e:
         print("colprofile: cannot read %s: %s" % (label, e.strerror or e), file=sys.stderr)
         return 2
     except UnicodeDecodeError as e:
         print("colprofile: %s is not valid UTF-8 (bad byte at offset %d)" % (label, e.start), file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print("colprofile: %s" % e, file=sys.stderr)
         return 2
     except csv.Error as e:
         print("colprofile: %s is not readable as CSV: %s" % (label, e), file=sys.stderr)

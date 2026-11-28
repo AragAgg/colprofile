@@ -59,6 +59,7 @@ which prints an object with `rows`, `ragged_rows` and a `columns` list. Each col
 | `file` | Path to the CSV. Omit it to read standard input. |
 | `-d`, `--delimiter` | Field separator. The default is a comma. Use `\t` for tab-separated data. |
 | `--no-header` | Treat the first row as data and name the columns `col1`, `col2` and so on. |
+| `-c`, `--column NAME` | Profile only the named column. May be repeated. Columns appear in file order, and an unknown name is an error. |
 | `--null TEXT` | Count this string as a null. May be repeated. Matching ignores case. |
 | `--json` | Print JSON instead of a table. |
 | `--version` | Print the version and exit. |

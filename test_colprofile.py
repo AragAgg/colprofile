@@ -94,6 +94,20 @@ class Tests(unittest.TestCase):
         s, total, ragged = self.run_profile("")
         self.assertEqual(cp.render(s, total, ragged, "x.csv"), "x.csv: 0 rows, 0 columns")
 
+    def test_column_selection_keeps_file_order(self):
+        s, total, _ = self.run_profile(SAMPLE, only=["note", "id"])
+        self.assertEqual([c["column"] for c in s], ["id", "note"])
+        self.assertEqual(total, 4)
+
+    def test_unknown_column_is_an_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "x.csv")
+            with open(path, "w") as f:
+                f.write(SAMPLE)
+            code, out, err = self.run_main(path, "-c", "nope")
+        self.assertEqual(code, 2)
+        self.assertIn("no such column: nope", err)
+
     def test_render(self):
         s, t, r = self.run_profile(SAMPLE)
         out = cp.render(s, t, r, "x.csv")
