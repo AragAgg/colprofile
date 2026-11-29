@@ -108,6 +108,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("no such column: nope", err)
 
+    def test_large_file_tracks_stats_without_storing_values(self):
+        rows = "\n".join(str((i * 7919) % 100003 - 50000) for i in range(100000))
+        s, total, _ = self.run_profile("n\n" + rows + "\n")
+        self.assertEqual(total, 100000)
+        self.assertEqual((s[0]["min"], s[0]["max"]), (-50000, 50002))
+        col = cp.Column("n")
+        col.add("5", cp.DEFAULT_NULLS)
+        self.assertFalse(hasattr(col, "nums"))
+
     def test_render(self):
         s, t, r = self.run_profile(SAMPLE)
         out = cp.render(s, t, r, "x.csv")

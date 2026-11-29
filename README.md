@@ -86,7 +86,7 @@ A file that holds only a header row is reported as zero rows with every column t
 
 ## Limitations
 
-- The whole file is read once, but the set of distinct values for each column is held in memory. A column with hundreds of millions of unique strings will be expensive.
+- The whole file is read once and numeric statistics are kept as running values, but the set of distinct values for each column is held in memory. A column with hundreds of millions of unique strings will be expensive.
 - Only ISO dates are recognised. A column of `03/09/2026` is reported as text.
 - Numbers with thousands separators, currency symbols or percent signs are reported as text. Cleaning those is outside the scope of a quick look.
 - Encoding is assumed to be UTF-8. A leading byte order mark is removed.

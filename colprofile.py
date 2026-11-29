@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -42,7 +42,9 @@ class Column:
         self.nulls = 0
         self.types = Counter()
         self.unique = set()
-        self.nums = []
+        self.num_min = self.num_max = None
+        self.num_sum = 0.0
+        self.num_count = 0
         self.text_min = self.text_max = None
 
     def add(self, cell, null_values):
@@ -54,7 +56,11 @@ class Column:
         self.types[kind] += 1
         self.unique.add(cell.strip())
         if kind in ("int", "float"):
-            self.nums.append(float(cell))
+            x = float(cell)
+            self.num_sum += x
+            self.num_count += 1
+            self.num_min = x if self.num_min is None or x < self.num_min else self.num_min
+            self.num_max = x if self.num_max is None or x > self.num_max else self.num_max
         v = cell.strip()
         self.text_min = v if self.text_min is None or v < self.text_min else self.text_min
         self.text_max = v if self.text_max is None or v > self.text_max else self.text_max
@@ -76,9 +82,9 @@ class Column:
         return {
             "column": self.name, "type": t, "rows": self.rows, "nulls": self.nulls,
             "unique": len(self.unique),
-            "min": fmt(min(self.nums)) if numeric else self.text_min,
-            "max": fmt(max(self.nums)) if numeric else self.text_max,
-            "mean": round(sum(self.nums) / len(self.nums), 6) if numeric else None,
+            "min": fmt(self.num_min) if numeric else self.text_min,
+            "max": fmt(self.num_max) if numeric else self.text_max,
+            "mean": round(self.num_sum / self.num_count, 6) if numeric else None,
         }
 
 
