@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -28,7 +28,7 @@ def classify(value):
             date.fromisoformat(v)
             return "date"
         if re.match(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}", v):
-            datetime.fromisoformat(v)
+            datetime.fromisoformat(v[:-1] + "+00:00" if v[-1] in "Zz" else v)
             return "datetime"
     except ValueError:
         pass
