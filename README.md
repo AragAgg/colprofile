@@ -66,7 +66,7 @@ which prints an object with `rows`, `ragged_rows` and a `columns` list. Each col
 
 ## How types are decided
 
-Every non-null cell is classified on its own as one of `int`, `float`, `bool`, `date`, `datetime` or `str`. A column takes the single type shared by all its non-null cells. A mix of integers and floats becomes `float`. Any other mix is reported as `mixed`, which is usually the sign of a column that needs cleaning. A column with no non-null cells is reported as `empty`.
+Every non-null cell is classified on its own as one of `int`, `float`, `bool`, `date`, `datetime` or `str`. A column takes the single type shared by all its non-null cells. A mix of integers and floats becomes `float`, and a mix of plain dates and datetimes becomes `datetime`. Any other mix is reported as `mixed`, which is usually the sign of a column that needs cleaning. A column with no non-null cells is reported as `empty`.
 
 The cells that count as null by default are the empty string, `NA`, `N/A`, `null`, `none` and `nan`, compared without regard to case. Whitespace around a cell is ignored, both for null detection and when counting distinct values, so `x` and ` x ` are one value. Booleans are `true`, `false`, `yes` and `no`. Dates must be ISO 8601 calendar dates such as `2026-03-09`, and datetimes must start with a date followed by `T` or a space and an hour and minute. A trailing `Z` or a numeric UTC offset such as `+02:00` is accepted.
 

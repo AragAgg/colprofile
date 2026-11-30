@@ -73,6 +73,11 @@ class Tests(unittest.TestCase):
         s, _, _ = self.run_profile("t\n2026-01-02T03:04:05Z\n2026-01-02T03:04:05+02:00\n2026-01-02T03:04Z\n")
         self.assertEqual(s[0]["type"], "datetime")
 
+    def test_date_and_datetime_mix_is_datetime(self):
+        s, _, _ = self.run_profile("t\n2026-01-02\n2026-01-03 08:30\n")
+        self.assertEqual(s[0]["type"], "datetime")
+        self.assertEqual(s[0]["min"], "2026-01-02")
+
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.csv")
