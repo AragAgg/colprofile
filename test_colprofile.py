@@ -78,6 +78,20 @@ class Tests(unittest.TestCase):
         self.assertEqual(s[0]["type"], "datetime")
         self.assertEqual(s[0]["min"], "2026-01-02")
 
+    def test_markdown_output(self):
+        s, t, r = self.run_profile('a,b\n1,x|y\n2,z\n')
+        out = cp.render_markdown(s, t, r, "x.csv")
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "**x.csv**: 2 rows, 2 columns")
+        self.assertEqual(lines[2], "| column | type | nulls | unique | min | max | mean |")
+        self.assertEqual(lines[3], "| --- | --- | --- | --- | --- | --- | --- |")
+        self.assertIn("x\\|y", lines[5])
+
+    def test_json_and_markdown_are_exclusive(self):
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                cp.main(["--json", "--markdown", "x.csv"])
+
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.csv")

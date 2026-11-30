@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.7"
+__version__ = "0.1.8"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -114,16 +114,33 @@ def profile(handle, delimiter=",", header=True, extra_nulls=(), only=()):
     return [c.summary() for _, c in cols], total, ragged
 
 
-def render(summaries, total, ragged, label):
-    summary_line = "%s: %d rows, %d columns" % (label, total, len(summaries))
-    if not summaries:
-        return summary_line
-    head = ["column", "type", "nulls", "unique", "min", "max", "mean"]
-    table = [head]
+def table_rows(summaries):
+    """Header plus one list of display strings per column."""
+    table = [["column", "type", "nulls", "unique", "min", "max", "mean"]]
     for s in summaries:
         pct = "%d (%.0f%%)" % (s["nulls"], 100.0 * s["nulls"] / s["rows"]) if s["rows"] else "0"
         table.append([s["column"], s["type"], pct, str(s["unique"])] +
                      ["-" if s[k] is None else str(s[k]) for k in ("min", "max", "mean")])
+    return table
+
+
+def render_markdown(summaries, total, ragged, label):
+    lines = ["**%s**: %d rows, %d columns" % (label, total, len(summaries))]
+    if summaries:
+        table = [[c.replace("|", "\\|") for c in r] for r in table_rows(summaries)]
+        lines += ["", "| " + " | ".join(table[0]) + " |", "|" + " --- |" * len(table[0])]
+        lines += ["| " + " | ".join(r) + " |" for r in table[1:]]
+    if ragged:
+        lines += ["", "Warning: %d row(s) had a different cell count than the header." % ragged]
+    return "\n".join(lines)
+
+
+def render(summaries, total, ragged, label):
+    summary_line = "%s: %d rows, %d columns" % (label, total, len(summaries))
+    if not summaries:
+        return summary_line
+    table = table_rows(summaries)
+    head = table[0]
     widths = [max(len(r[i]) for r in table) for i in range(len(head))]
     lines = [summary_line]
     lines += ["  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() for r in table]
@@ -140,7 +157,9 @@ def main(argv=None):
     p.add_argument("-c", "--column", action="append", default=[], metavar="NAME",
                    help="profile only this column (repeatable)")
     p.add_argument("--null", action="append", default=[], help="extra string to count as null (repeatable)")
-    p.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    fmt = p.add_mutually_exclusive_group()
+    fmt.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    fmt.add_argument("--markdown", action="store_true", help="emit a Markdown table")
     p.add_argument("--version", action="version", version=__version__)
     a = p.parse_args(argv)
     label = a.file or "<stdin>"
@@ -163,6 +182,8 @@ def main(argv=None):
         return 2
     if a.json:
         print(json.dumps({"rows": total, "ragged_rows": ragged, "columns": summaries}, indent=2))
+    elif a.markdown:
+        print(render_markdown(summaries, total, ragged, label))
     else:
         print(render(summaries, total, ragged, label))
     return 0

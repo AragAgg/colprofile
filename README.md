@@ -62,6 +62,7 @@ which prints an object with `rows`, `ragged_rows` and a `columns` list. Each col
 | `-c`, `--column NAME` | Profile only the named column. May be repeated. Columns appear in file order, and an unknown name is an error. |
 | `--null TEXT` | Count this string as a null. May be repeated. Matching ignores case. |
 | `--json` | Print JSON instead of a table. |
+| `--markdown` | Print a Markdown table instead of the aligned text table, ready to paste into an issue or a README. Cannot be combined with `--json`. |
 | `--version` | Print the version and exit. |
 
 ## How types are decided
@@ -75,6 +76,10 @@ For text, date and boolean columns the minimum and maximum are plain string comp
 ## Ragged rows
 
 Real exports often contain rows with too few or too many cells. Colprofile pads short rows with empty cells, which count as nulls, and ignores extra cells. If any row had a different length from the header, a warning line is added to the table and the JSON output reports the count in `ragged_rows`. Completely blank lines are skipped.
+
+## Markdown output
+
+`--markdown` prints the same table as a Markdown pipe table, with a bold title line above it and any ragged-row warning below it. Pipe characters inside values are escaped, so a value such as `x|y` does not break the table.
 
 ## Errors
 
