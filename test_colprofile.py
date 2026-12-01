@@ -92,6 +92,22 @@ class Tests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 cp.main(["--json", "--markdown", "x.csv"])
 
+    def test_top_values(self):
+        s, t, r = self.run_profile(SAMPLE, top=2)
+        by = {c["column"]: c for c in s}
+        self.assertEqual(by["note"]["top"], [["hello", 2], ["world", 1]])
+        out = cp.render(s, t, r, "x.csv")
+        self.assertIn("most common in note: hello (2), world (1)", out)
+
+    def test_top_is_absent_by_default(self):
+        s, _, _ = self.run_profile(SAMPLE)
+        self.assertNotIn("top", s[0])
+
+    def test_top_must_be_positive(self):
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                cp.main(["--top", "0", "x.csv"])
+
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.csv")

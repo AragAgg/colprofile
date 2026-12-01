@@ -63,6 +63,7 @@ which prints an object with `rows`, `ragged_rows` and a `columns` list. Each col
 | `--null TEXT` | Count this string as a null. May be repeated. Matching ignores case. |
 | `--json` | Print JSON instead of a table. |
 | `--markdown` | Print a Markdown table instead of the aligned text table, ready to paste into an issue or a README. Cannot be combined with `--json`. |
+| `--top N` | Also list the N most common values of each column, with their counts. In JSON output each column gains a `top` list of `[value, count]` pairs. |
 | `--version` | Print the version and exit. |
 
 ## How types are decided

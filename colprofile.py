@@ -8,10 +8,17 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.8"
+__version__ = "0.1.9"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
+
+
+def positive_int(text):
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return n
 
 
 def classify(value):
@@ -41,7 +48,7 @@ class Column:
         self.rows = 0
         self.nulls = 0
         self.types = Counter()
-        self.unique = set()
+        self.values = Counter()
         self.num_min = self.num_max = None
         self.num_sum = 0.0
         self.num_count = 0
@@ -54,7 +61,7 @@ class Column:
             return
         kind = classify(cell)
         self.types[kind] += 1
-        self.unique.add(cell.strip())
+        self.values[cell.strip()] += 1
         if kind in ("int", "float"):
             x = float(cell)
             self.num_sum += x
@@ -77,20 +84,23 @@ class Column:
             return "datetime"
         return "mixed"
 
-    def summary(self):
+    def summary(self, top=0):
         t = self.type_name()
         numeric = t in ("int", "float")
         fmt = (lambda x: int(x) if t == "int" else round(x, 6)) if numeric else None
-        return {
+        out = {
             "column": self.name, "type": t, "rows": self.rows, "nulls": self.nulls,
-            "unique": len(self.unique),
+            "unique": len(self.values),
             "min": fmt(self.num_min) if numeric else self.text_min,
             "max": fmt(self.num_max) if numeric else self.text_max,
             "mean": round(self.num_sum / self.num_count, 6) if numeric else None,
         }
+        if top:
+            out["top"] = [[v, n] for v, n in self.values.most_common(top)]
+        return out
 
 
-def profile(handle, delimiter=",", header=True, extra_nulls=(), only=()):
+def profile(handle, delimiter=",", header=True, extra_nulls=(), only=(), top=0):
     nulls = DEFAULT_NULLS | {n.lower() for n in extra_nulls}
     reader = csv.reader(handle, delimiter=delimiter)
     first = next(reader, None)
@@ -111,7 +121,7 @@ def profile(handle, delimiter=",", header=True, extra_nulls=(), only=()):
             ragged += 1
         for i, col in cols:
             col.add(row[i] if i < len(row) else "", nulls)
-    return [c.summary() for _, c in cols], total, ragged
+    return [c.summary(top) for _, c in cols], total, ragged
 
 
 def table_rows(summaries):
@@ -124,12 +134,21 @@ def table_rows(summaries):
     return table
 
 
+def top_lines(summaries):
+    """One 'most common values' line per column, empty if --top was not used."""
+    return ["most common in %s: %s" % (s["column"], ", ".join("%s (%d)" % (v, n) for v, n in s["top"]))
+            for s in summaries if s.get("top")]
+
+
 def render_markdown(summaries, total, ragged, label):
     lines = ["**%s**: %d rows, %d columns" % (label, total, len(summaries))]
     if summaries:
         table = [[c.replace("|", "\\|") for c in r] for r in table_rows(summaries)]
         lines += ["", "| " + " | ".join(table[0]) + " |", "|" + " --- |" * len(table[0])]
         lines += ["| " + " | ".join(r) + " |" for r in table[1:]]
+    tops = top_lines(summaries)
+    if tops:
+        lines += [""] + ["- " + t for t in tops]
     if ragged:
         lines += ["", "Warning: %d row(s) had a different cell count than the header." % ragged]
     return "\n".join(lines)
@@ -144,6 +163,7 @@ def render(summaries, total, ragged, label):
     widths = [max(len(r[i]) for r in table) for i in range(len(head))]
     lines = [summary_line]
     lines += ["  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() for r in table]
+    lines += top_lines(summaries)
     if ragged:
         lines.append("warning: %d row(s) had a different cell count than the header" % ragged)
     return "\n".join(lines)
@@ -154,6 +174,8 @@ def main(argv=None):
     p.add_argument("file", nargs="?", help="CSV file (default: stdin)")
     p.add_argument("-d", "--delimiter", default=",", help="field delimiter (default ,)")
     p.add_argument("--no-header", action="store_true", help="first row is data; name columns col1, col2...")
+    p.add_argument("--top", type=positive_int, default=0, metavar="N",
+                   help="also list the N most common values of each column")
     p.add_argument("-c", "--column", action="append", default=[], metavar="NAME",
                    help="profile only this column (repeatable)")
     p.add_argument("--null", action="append", default=[], help="extra string to count as null (repeatable)")
@@ -167,7 +189,7 @@ def main(argv=None):
         handle = open(a.file, newline="", encoding="utf-8-sig") if a.file else sys.stdin
         with handle:
             summaries, total, ragged = profile(handle, "\t" if a.delimiter == "\\t" else a.delimiter,
-                                               not a.no_header, a.null, a.column)
+                                               not a.no_header, a.null, a.column, a.top)
     except OSError as e:
         print("colprofile: cannot read %s: %s" % (label, e.strerror or e), file=sys.stderr)
         return 2
