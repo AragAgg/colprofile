@@ -108,6 +108,19 @@ class Tests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 cp.main(["--top", "0", "x.csv"])
 
+    def test_max_unique_caps_the_distinct_count(self):
+        text = "id\n" + "\n".join(str(i) for i in range(50)) + "\n"
+        s, t, r = self.run_profile(text, max_unique=10)
+        self.assertEqual(s[0]["unique"], 10)
+        self.assertTrue(s[0]["unique_capped"])
+        self.assertEqual(s[0]["type"], "int")
+        self.assertIn("10+", cp.render(s, t, r, "x.csv"))
+
+    def test_max_unique_not_reached_changes_nothing(self):
+        s, _, _ = self.run_profile(SAMPLE, max_unique=100)
+        self.assertEqual(s[0]["unique"], 4)
+        self.assertNotIn("unique_capped", s[0])
+
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.csv")

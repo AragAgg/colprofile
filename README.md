@@ -64,6 +64,7 @@ which prints an object with `rows`, `ragged_rows` and a `columns` list. Each col
 | `--json` | Print JSON instead of a table. |
 | `--markdown` | Print a Markdown table instead of the aligned text table, ready to paste into an issue or a README. Cannot be combined with `--json`. |
 | `--top N` | Also list the N most common values of each column, with their counts. In JSON output each column gains a `top` list of `[value, count]` pairs. |
+| `--max-unique N` | Stop remembering new distinct values in a column once N are held. The unique count is then shown as `N+` (and `unique_capped` is true in JSON). Types, nulls, minimum, maximum and mean are unaffected. |
 | `--version` | Print the version and exit. |
 
 ## How types are decided
@@ -92,7 +93,7 @@ A file that holds only a header row is reported as zero rows with every column t
 
 ## Limitations
 
-- The whole file is read once and numeric statistics are kept as running values, but the set of distinct values for each column is held in memory. A column with hundreds of millions of unique strings will be expensive.
+- The whole file is read once and numeric statistics are kept as running values, but the set of distinct values for each column is held in memory. A column with hundreds of millions of unique strings will be expensive; `--max-unique` puts a ceiling on that memory, at the price of an approximate unique count and approximate `--top` counts.
 - Only ISO dates are recognised. A column of `03/09/2026` is reported as text.
 - Numbers with thousands separators, currency symbols or percent signs are reported as text. Cleaning those is outside the scope of a quick look.
 - Encoding is assumed to be UTF-8. A leading byte order mark is removed.

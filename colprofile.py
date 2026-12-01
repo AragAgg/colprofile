@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.9"
+__version__ = "0.1.10"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 FLOAT_RE = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -43,8 +43,10 @@ def classify(value):
 
 
 class Column:
-    def __init__(self, name):
+    def __init__(self, name, max_unique=None):
         self.name = name
+        self.max_unique = max_unique
+        self.capped = False
         self.rows = 0
         self.nulls = 0
         self.types = Counter()
@@ -61,7 +63,10 @@ class Column:
             return
         kind = classify(cell)
         self.types[kind] += 1
-        self.values[cell.strip()] += 1
+        if cell.strip() in self.values or self.max_unique is None or len(self.values) < self.max_unique:
+            self.values[cell.strip()] += 1
+        else:
+            self.capped = True
         if kind in ("int", "float"):
             x = float(cell)
             self.num_sum += x
@@ -95,12 +100,14 @@ class Column:
             "max": fmt(self.num_max) if numeric else self.text_max,
             "mean": round(self.num_sum / self.num_count, 6) if numeric else None,
         }
+        if self.capped:
+            out["unique_capped"] = True
         if top:
             out["top"] = [[v, n] for v, n in self.values.most_common(top)]
         return out
 
 
-def profile(handle, delimiter=",", header=True, extra_nulls=(), only=(), top=0):
+def profile(handle, delimiter=",", header=True, extra_nulls=(), only=(), top=0, max_unique=None):
     nulls = DEFAULT_NULLS | {n.lower() for n in extra_nulls}
     reader = csv.reader(handle, delimiter=delimiter)
     first = next(reader, None)
@@ -110,7 +117,7 @@ def profile(handle, delimiter=",", header=True, extra_nulls=(), only=(), top=0):
     missing = [n for n in only if n not in names]
     if missing:
         raise ValueError("no such column: " + ", ".join(missing))
-    cols = [(i, Column(names[i])) for i in range(len(names)) if not only or names[i] in only]
+    cols = [(i, Column(names[i], max_unique)) for i in range(len(names)) if not only or names[i] in only]
     ragged = total = 0
     rows = reader if header else [first] + list(reader)
     for row in rows:
@@ -129,7 +136,7 @@ def table_rows(summaries):
     table = [["column", "type", "nulls", "unique", "min", "max", "mean"]]
     for s in summaries:
         pct = "%d (%.0f%%)" % (s["nulls"], 100.0 * s["nulls"] / s["rows"]) if s["rows"] else "0"
-        table.append([s["column"], s["type"], pct, str(s["unique"])] +
+        table.append([s["column"], s["type"], pct, str(s["unique"]) + ("+" if s.get("unique_capped") else "")] +
                      ["-" if s[k] is None else str(s[k]) for k in ("min", "max", "mean")])
     return table
 
@@ -176,6 +183,8 @@ def main(argv=None):
     p.add_argument("--no-header", action="store_true", help="first row is data; name columns col1, col2...")
     p.add_argument("--top", type=positive_int, default=0, metavar="N",
                    help="also list the N most common values of each column")
+    p.add_argument("--max-unique", type=positive_int, default=None, metavar="N",
+                   help="stop remembering new distinct values per column after N (saves memory)")
     p.add_argument("-c", "--column", action="append", default=[], metavar="NAME",
                    help="profile only this column (repeatable)")
     p.add_argument("--null", action="append", default=[], help="extra string to count as null (repeatable)")
@@ -189,7 +198,7 @@ def main(argv=None):
         handle = open(a.file, newline="", encoding="utf-8-sig") if a.file else sys.stdin
         with handle:
             summaries, total, ragged = profile(handle, "\t" if a.delimiter == "\\t" else a.delimiter,
-                                               not a.no_header, a.null, a.column, a.top)
+                                               not a.no_header, a.null, a.column, a.top, a.max_unique)
     except OSError as e:
         print("colprofile: cannot read %s: %s" % (label, e.strerror or e), file=sys.stderr)
         return 2
