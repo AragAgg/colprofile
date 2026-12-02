@@ -133,6 +133,22 @@ class Tests(unittest.TestCase):
         s, _, _ = self.run_profile('a\n"1,23"\n"12,3456"\n', thousands=True)
         self.assertEqual(s[0]["type"], "str")
 
+    def test_limit_stops_early(self):
+        text = "n\n" + "\n".join(str(i) for i in range(1, 1001)) + "\n"
+        s, total, _ = self.run_profile(text, limit=10)
+        self.assertEqual(total, 10)
+        self.assertEqual((s[0]["min"], s[0]["max"]), (1, 10))
+
+    def test_limit_is_named_in_the_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "x.csv")
+            with open(path, "w") as f:
+                f.write(SAMPLE)
+            code, out, err = self.run_main(path, "--limit", "2")
+            self.assertIn("(--limit 2): 2 rows", out)
+            code, out, err = self.run_main(path, "--limit", "2", "--json")
+        self.assertEqual(json.loads(out)["limit"], 2)
+
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.csv")

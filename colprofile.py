@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from datetime import date, datetime
 
-__version__ = "0.1.11"
+__version__ = "0.1.12"
 DEFAULT_NULLS = {"", "na", "n/a", "null", "none", "nan"}
 INT_RE = re.compile(r"[+-]?\d+$")
 THOUSANDS_RE = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
@@ -111,7 +111,7 @@ class Column:
         return out
 
 
-def profile(handle, delimiter=",", header=True, extra_nulls=(), only=(), top=0, max_unique=None, thousands=False):
+def profile(handle, delimiter=",", header=True, extra_nulls=(), only=(), top=0, max_unique=None, thousands=False, limit=None):
     nulls = DEFAULT_NULLS | {n.lower() for n in extra_nulls}
     reader = csv.reader(handle, delimiter=delimiter)
     first = next(reader, None)
@@ -132,6 +132,8 @@ def profile(handle, delimiter=",", header=True, extra_nulls=(), only=(), top=0, 
             ragged += 1
         for i, col in cols:
             col.add(row[i] if i < len(row) else "", nulls)
+        if limit is not None and total >= limit:
+            break
     return [c.summary(top) for _, c in cols], total, ragged
 
 
@@ -191,6 +193,8 @@ def main(argv=None):
                    help="stop remembering new distinct values per column after N (saves memory)")
     p.add_argument("--thousands", action="store_true",
                    help="accept comma thousands separators in numbers, such as 1,234.5")
+    p.add_argument("--limit", type=positive_int, default=None, metavar="N",
+                   help="read only the first N data rows, for a quick look at a huge file")
     p.add_argument("-c", "--column", action="append", default=[], metavar="NAME",
                    help="profile only this column (repeatable)")
     p.add_argument("--null", action="append", default=[], help="extra string to count as null (repeatable)")
@@ -200,11 +204,12 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=__version__)
     a = p.parse_args(argv)
     label = a.file or "<stdin>"
+    shown = label + (" (--limit %d)" % a.limit if a.limit else "")
     try:
         handle = open(a.file, newline="", encoding="utf-8-sig") if a.file else sys.stdin
         with handle:
             summaries, total, ragged = profile(handle, "\t" if a.delimiter == "\\t" else a.delimiter,
-                                               not a.no_header, a.null, a.column, a.top, a.max_unique, a.thousands)
+                                               not a.no_header, a.null, a.column, a.top, a.max_unique, a.thousands, a.limit)
     except OSError as e:
         print("colprofile: cannot read %s: %s" % (label, e.strerror or e), file=sys.stderr)
         return 2
@@ -218,11 +223,14 @@ def main(argv=None):
         print("colprofile: %s is not readable as CSV: %s" % (label, e), file=sys.stderr)
         return 2
     if a.json:
-        print(json.dumps({"rows": total, "ragged_rows": ragged, "columns": summaries}, indent=2))
+        doc = {"rows": total, "ragged_rows": ragged, "columns": summaries}
+        if a.limit:
+            doc["limit"] = a.limit
+        print(json.dumps(doc, indent=2))
     elif a.markdown:
-        print(render_markdown(summaries, total, ragged, label))
+        print(render_markdown(summaries, total, ragged, shown))
     else:
-        print(render(summaries, total, ragged, label))
+        print(render(summaries, total, ragged, shown))
     return 0
 
 

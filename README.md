@@ -66,6 +66,7 @@ which prints an object with `rows`, `ragged_rows` and a `columns` list. Each col
 | `--top N` | Also list the N most common values of each column, with their counts. In JSON output each column gains a `top` list of `[value, count]` pairs. |
 | `--max-unique N` | Stop remembering new distinct values in a column once N are held. The unique count is then shown as `N+` (and `unique_capped` is true in JSON). Types, nulls, minimum, maximum and mean are unaffected. |
 | `--thousands` | Accept comma thousands separators in numbers, so a quoted `"1,234.50"` counts as a float. Groups must be exactly three digits. |
+| `--limit N` | Read only the first N data rows and stop, for a quick look at a very large file. The title line names the limit, and JSON output gains a `limit` field. |
 | `--version` | Print the version and exit. |
 
 ## How types are decided
@@ -99,7 +100,7 @@ A file that holds only a header row is reported as zero rows with every column t
 - Numbers with currency symbols or percent signs are reported as text, and so are numbers with thousands separators unless you pass `--thousands`. Cleaning those is outside the scope of a quick look.
 - Encoding is assumed to be UTF-8. A leading byte order mark is removed.
 - The mean is computed over floats, so very large integers lose precision in that one figure. Minimum and maximum of integer columns are printed as integers.
-- There is no sampling mode, no histogram and no correlation. It is meant to be a first glance, not a statistics package.
+- `--limit` takes the first N rows rather than a random sample, and there is no histogram and no correlation. It is meant to be a first glance, not a statistics package.
 
 ## Testing
 
