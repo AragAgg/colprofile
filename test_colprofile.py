@@ -121,6 +121,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(s[0]["unique"], 4)
         self.assertNotIn("unique_capped", s[0])
 
+    def test_thousands_separators_are_opt_in(self):
+        text = 'amount\n"1,234"\n"12,345.50"\n7\n'
+        s, _, _ = self.run_profile(text)
+        self.assertEqual(s[0]["type"], "mixed")
+        s, _, _ = self.run_profile(text, thousands=True)
+        self.assertEqual(s[0]["type"], "float")
+        self.assertEqual((s[0]["min"], s[0]["max"]), (7.0, 12345.5))
+
+    def test_thousands_rejects_malformed_groups(self):
+        s, _, _ = self.run_profile('a\n"1,23"\n"12,3456"\n', thousands=True)
+        self.assertEqual(s[0]["type"], "str")
+
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.csv")
